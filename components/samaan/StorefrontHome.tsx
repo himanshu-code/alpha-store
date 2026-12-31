@@ -1,33 +1,20 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Badge,
   Button,
   Card,
-  Modal,
-  ModalClose,
-  ModalDrawerContent,
-  ModalTitle,
-  ModalTrigger,
-  Toast,
-  ToastAction,
-  ToastProvider,
-  ToastTitle,
-  ToastViewport,
 } from "@/components/ui";
+import { formatInr, useCart } from "@/components/samaan/CartProvider";
+import { StorefrontHeader } from "@/components/samaan/StorefrontHeader";
 import {
   HOME_COPY,
   STORE_CATEGORIES,
   type StoreCategoryTile,
-  type StoreLang,
   type StoreProductItem,
 } from "@/lib/i18n/home-copy";
-
-function formatInr(amount: number): string {
-  return `₹${amount.toLocaleString("en-IN")}`;
-}
 
 function CategoryIcon({ icon }: { icon: StoreCategoryTile["icon"] }) {
   switch (icon) {
@@ -74,11 +61,6 @@ function CategoryIcon({ icon }: { icon: StoreCategoryTile["icon"] }) {
   }
 }
 
-interface CartEntry {
-  product: StoreProductItem;
-  qty: number;
-}
-
 export interface StorefrontHomeProps {
   initialProducts: StoreProductItem[];
   initialCategories?: StoreCategoryTile[];
@@ -90,8 +72,7 @@ export default function StorefrontHome({
   initialCategories = STORE_CATEGORIES,
   useLiveApi = false,
 }: StorefrontHomeProps) {
-  const [lang, setLang] = useState<StoreLang>("en");
-  const [searchInput, setSearchInput] = useState("");
+  const { lang, addToCart, wishlistIds, toggleWishlist } = useCart();
   const [activeQuery, setActiveQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [liveProducts, setLiveProducts] = useState<StoreProductItem[] | null>(
@@ -99,18 +80,9 @@ export default function StorefrontHome({
   );
   const [isLoadingProducts, setIsLoadingProducts] = useState(false);
   const abortControllerRef = React.useRef<AbortController | null>(null);
-  const [wishlistIds, setWishlistIds] = useState<string[]>(["smn-3"]);
-  const [cartItems, setCartItems] = useState<CartEntry[]>([]);
   const [addedId, setAddedId] = useState<string | null>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [toastOpen, setToastOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
 
   const t = HOME_COPY[lang];
-
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
 
   const fetchFilteredProducts = async (category: string, query: string) => {
     if (!useLiveApi) return;
@@ -189,30 +161,14 @@ export default function StorefrontHome({
     });
   }, [useLiveApi, liveProducts, initialProducts, activeCategory, activeQuery]);
 
-  const totalCartCount = useMemo(
-    () => cartItems.reduce((sum, entry) => sum + entry.qty, 0),
-    [cartItems],
-  );
-
-  const subtotal = useMemo(
-    () =>
-      cartItems.reduce(
-        (sum, entry) => sum + entry.product.price * entry.qty,
-        0,
-      ),
-    [cartItems],
-  );
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setActiveQuery(searchInput);
-    void fetchFilteredProducts(activeCategory, searchInput);
+  const handleSearch = (q: string) => {
+    setActiveQuery(q);
+    void fetchFilteredProducts(activeCategory, q);
   };
 
   const handleResetFilters = () => {
     setActiveCategory("all");
     setActiveQuery("");
-    setSearchInput("");
     void fetchFilteredProducts("all", "");
   };
 
@@ -223,227 +179,22 @@ export default function StorefrontHome({
   };
 
   const handleToggleWishlist = (id: string) => {
-    setWishlistIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
+    toggleWishlist(id);
   };
 
   const handleAddToCart = (product: StoreProductItem) => {
-    setCartItems((prev) => {
-      const existing = prev.find((e) => e.product.id === product.id);
-      if (existing) {
-        return prev.map((e) =>
-          e.product.id === product.id ? { ...e, qty: e.qty + 1 } : e,
-        );
-      }
-      return [...prev, { product, qty: 1 }];
-    });
-
+    addToCart(product, 1);
     setAddedId(product.id);
     setTimeout(() => {
       setAddedId((curr) => (curr === product.id ? null : curr));
     }, 900);
-
-    const title = lang === "en" ? product.titleEn : product.titleHi;
-    setToastMessage(`${title} ${t.addedToastSuffix}`);
-    setToastOpen(false);
-    requestAnimationFrame(() => setToastOpen(true));
   };
 
   const isFiltered = activeCategory !== "all" || activeQuery.trim().length > 0;
 
   return (
-    <ToastProvider swipeDirection="right" duration={3000}>
-      <div id="top" className="min-h-screen flex flex-col bg-background text-on-surface">
-        {/* Sticky Solid Header */}
-        <header className="sticky top-0 z-30 bg-surface border-b border-outline-variant">
-          <div className="max-w-[1280px] mx-auto px-4 md:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-            {/* Logo */}
-            <a
-              href="#top"
-              className="flex items-center gap-2 shrink-0 rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <div className="w-10 h-10 rounded-[12px] bg-primary text-on-primary flex items-center justify-center">
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M3 9l1-5h16l1 5" />
-                  <path d="M4 9v11h16V9" />
-                  <path d="M9 20v-6h6v6" />
-                </svg>
-              </div>
-              <div className="flex flex-col">
-                <span className="type-title-lg text-on-surface leading-none">
-                  {t.brandName}
-                </span>
-                <span className="type-body-sm text-on-surface-variant">
-                  {t.brandTag}
-                </span>
-              </div>
-            </a>
-
-            {/* Searchbar */}
-            <form
-              role="search"
-              onSubmit={handleSearchSubmit}
-              className="order-3 lg:order-2 flex items-center w-full lg:w-auto lg:flex-1 max-w-xl min-h-[44px] rounded-[16px] border border-outline-variant bg-surface-container-low px-4 focus-within:border-primary focus-within:bg-surface samaan-transition-state"
-            >
-              <input
-                type="search"
-                value={searchInput}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setSearchInput(val);
-                    if (val === "") {
-                      setActiveQuery("");
-                      void fetchFilteredProducts(activeCategory, "");
-                    }
-                  }}
-                aria-label={t.searchPlaceholder}
-                placeholder={t.searchPlaceholder}
-                className="flex-1 bg-transparent border-0 p-0 type-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-none"
-              />
-              <button
-                type="submit"
-                aria-label="Submit search"
-                className="inline-flex items-center justify-center w-8 h-8 rounded-[8px] text-primary hover:bg-primary-container samaan-transition-state cursor-pointer"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-              </button>
-            </form>
-
-            {/* Utility Actions */}
-            <div className="order-2 lg:order-3 flex items-center gap-2 shrink-0">
-              {/* Language Switcher */}
-              <div
-                className="inline-flex items-center p-1 rounded-[12px] border border-outline-variant bg-surface-container-low"
-                role="group"
-                aria-label="Language switcher"
-              >
-                <button
-                  type="button"
-                  onClick={() => setLang("en")}
-                  aria-pressed={lang === "en"}
-                  className={`min-h-[32px] px-2 rounded-[8px] type-label-md samaan-transition-state cursor-pointer ${
-                    lang === "en"
-                      ? "bg-primary text-on-primary"
-                      : "text-on-surface-variant hover:text-on-surface"
-                  }`}
-                >
-                  EN
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLang("hi")}
-                  aria-pressed={lang === "hi"}
-                  className={`min-h-[32px] px-2 rounded-[8px] type-label-md samaan-transition-state cursor-pointer ${
-                    lang === "hi"
-                      ? "bg-primary text-on-primary"
-                      : "text-on-surface-variant hover:text-on-surface"
-                  }`}
-                >
-                  हिं
-                </button>
-              </div>
-
-              {/* Wishlist */}
-              <button
-                type="button"
-                aria-label={`Wishlist (${wishlistIds.length} items)`}
-                className="relative inline-flex items-center justify-center w-10 h-10 rounded-full border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low samaan-transition-state cursor-pointer"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-                </svg>
-                <Badge
-                  variant="numeric"
-                  className="absolute -top-1 -right-1 bg-primary-container text-on-primary-container"
-                >
-                  {wishlistIds.length}
-                </Badge>
-              </button>
-
-              {/* Cart Drawer Trigger */}
-              <Modal open={drawerOpen} onOpenChange={setDrawerOpen}>
-                <ModalTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Shopping cart (${totalCartCount} items)`}
-                    className="relative inline-flex items-center justify-center w-10 h-10 rounded-full border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low samaan-transition-state cursor-pointer"
-                  >
-                    <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                      <circle cx="9" cy="21" r="1" />
-                      <circle cx="20" cy="21" r="1" />
-                      <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-                    </svg>
-                    <Badge variant="numeric" className="absolute -top-1 -right-1">
-                      {totalCartCount}
-                    </Badge>
-                  </button>
-                </ModalTrigger>
-                <ModalDrawerContent>
-                  <div className="flex items-center justify-between border-b border-outline-variant pb-4">
-                    <ModalTitle>{t.cartTitle}</ModalTitle>
-                    <ModalClose asChild>
-                      <Button variant="icon" aria-label="Close cart">
-                        ✕
-                      </Button>
-                    </ModalClose>
-                  </div>
-                  <div className="flex-1 overflow-y-auto py-4 space-y-3">
-                    {cartItems.length === 0 ? (
-                      <p className="type-body-md text-on-surface-variant">{t.emptyCart}</p>
-                    ) : (
-                      cartItems.map(({ product, qty }) => (
-                        <div
-                          key={product.id}
-                          className="flex items-center justify-between gap-3 rounded-[8px] border border-outline-variant bg-surface-container-low p-3"
-                        >
-                          <div className="min-w-0 flex-1">
-                            <p className="type-label-lg text-on-surface">
-                              {lang === "en" ? product.titleEn : product.titleHi}
-                            </p>
-                            <p className="type-body-sm text-on-surface-variant tabular-nums">
-                              {formatInr(product.price)} × {qty}
-                            </p>
-                          </div>
-                          <span className="type-title-md text-on-surface tabular-nums">
-                            {formatInr(product.price * qty)}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <div className="border-t border-outline-variant pt-4 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="type-body-md text-on-surface-variant">{t.subtotal}</span>
-                      <span className="type-title-lg text-on-surface tabular-nums">
-                        {formatInr(subtotal)}
-                      </span>
-                    </div>
-                    <ModalClose asChild>
-                      <Button variant="primary" className="w-full" disabled={cartItems.length === 0}>
-                        {t.checkout}
-                      </Button>
-                    </ModalClose>
-                  </div>
-                </ModalDrawerContent>
-              </Modal>
-
-              {/* Account */}
-              <Button asChild variant="secondary" className="rounded-full">
-                <Link href="/login">
-                  <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                  <span>{t.account}</span>
-                </Link>
-              </Button>
-            </div>
-          </div>
-        </header>
+    <div id="top" className="min-h-screen flex flex-col bg-background text-on-surface">
+      <StorefrontHeader initialQuery={activeQuery} onSearch={handleSearch} />
 
         {/* Main Content */}
         <main className="flex-1 max-w-[1280px] w-full mx-auto px-4 md:px-6 py-8 flex flex-col gap-12">
@@ -453,16 +204,12 @@ export default function StorefrontHome({
               <h1 id="categories-heading" className="type-headline-md text-on-surface">
                 {t.shopByCategory}
               </h1>
-              <a
-                href="#products-heading"
-                onClick={(e) => {
-                  e.preventDefault();
-                  handleResetFilters();
-                }}
+              <Link
+                href="/products"
                 className="type-label-lg text-primary hover:underline"
               >
                 {t.viewAll}
-              </a>
+              </Link>
             </div>
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 items-stretch">
@@ -535,18 +282,23 @@ export default function StorefrontHome({
                     >
                       <div className="flex flex-col gap-2">
                         <div className="relative w-full aspect-square rounded-[12px] bg-surface-container-low overflow-hidden flex items-center justify-center">
-                          {product.imageUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={product.imageUrl}
-                              alt={lang === "en" ? product.titleEn : product.titleHi}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <span className="type-label-sm text-on-surface-variant uppercase">
-                              {product.id}
-                            </span>
-                          )}
+                          <Link
+                            href={`/products/${product.id}`}
+                            className="block w-full h-full flex items-center justify-center"
+                          >
+                            {product.imageUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={product.imageUrl}
+                                alt={lang === "en" ? product.titleEn : product.titleHi}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="type-label-sm text-on-surface-variant uppercase">
+                                {product.id}
+                              </span>
+                            )}
+                          </Link>
 
                           {(product.badgeEn || product.badgeHi) && (
                             <Badge
@@ -582,14 +334,17 @@ export default function StorefrontHome({
                           </button>
                         </div>
 
-                        <header className="flex flex-col gap-1 pt-1">
+                        <Link
+                          href={`/products/${product.id}`}
+                          className="flex flex-col gap-1 pt-1 hover:text-primary samaan-transition-state"
+                        >
                           <h3 className="type-title-md text-on-surface">
                             {lang === "en" ? product.titleEn : product.titleHi}
                           </h3>
                           <p className="type-body-sm text-on-surface-variant">
                             {lang === "en" ? product.descEn : product.descHi}
                           </p>
-                        </header>
+                        </Link>
 
                         <div className="flex items-baseline gap-2">
                           <span className="type-title-lg text-on-surface tabular-nums">
@@ -679,18 +434,6 @@ export default function StorefrontHome({
             </div>
           </div>
         </footer>
-
-        <Toast open={toastOpen} onOpenChange={setToastOpen}>
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-success text-on-success type-label-md">
-            ✓
-          </span>
-          <ToastTitle>{toastMessage}</ToastTitle>
-          <ToastAction altText={t.viewCart} onClick={() => setDrawerOpen(true)}>
-            {t.viewCart}
-          </ToastAction>
-        </Toast>
-        <ToastViewport />
       </div>
-    </ToastProvider>
   );
 }
