@@ -4,7 +4,9 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Badge, Button } from "@/components/ui";
-import { useCart } from "@/components/samaan/CartProvider";
+import { selectCartCount, useCartStore } from "@/lib/store/cart-store";
+import { useUiStore } from "@/lib/store/ui-store";
+import { useWishlistStore } from "@/lib/store/wishlist-store";
 import { HOME_COPY } from "@/lib/i18n/home-copy";
 
 export interface StorefrontHeaderProps {
@@ -18,7 +20,10 @@ export function StorefrontHeader({
 }: StorefrontHeaderProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { lang, setLang, totalCartCount, wishlistIds } = useCart();
+  const lang = useUiStore((s) => s.lang);
+  const setLang = useUiStore((s) => s.setLang);
+  const totalCartCount = useCartStore(selectCartCount);
+  const wishlistCount = useWishlistStore((s) => s.ids.length);
   const [searchInput, setSearchInput] = useState(initialQuery);
 
   const t = HOME_COPY[lang];
@@ -119,7 +124,7 @@ export function StorefrontHeader({
 
           <button
             type="button"
-            aria-label={`Wishlist (${wishlistIds.length} items)`}
+            aria-label={`Wishlist (${wishlistCount} items)`}
             className="relative inline-flex items-center justify-center w-10 h-10 rounded-full border border-outline-variant bg-surface text-on-surface hover:bg-surface-container-low samaan-transition-state cursor-pointer"
           >
             <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -129,7 +134,7 @@ export function StorefrontHeader({
               variant="numeric"
               className="absolute -top-1 -right-1 bg-primary-container text-on-primary-container"
             >
-              {wishlistIds.length}
+              {wishlistCount}
             </Badge>
           </button>
 

@@ -7,7 +7,10 @@ import {
   Button,
   Card,
 } from "@/components/ui";
-import { formatInr, useCart } from "@/components/samaan/CartProvider";
+import { formatInr } from "@/lib/format";
+import { useAddToCartWithToast } from "@/components/samaan/StoreProviders";
+import { useUiStore } from "@/lib/store/ui-store";
+import { useWishlistStore } from "@/lib/store/wishlist-store";
 import { StorefrontHeader } from "@/components/samaan/StorefrontHeader";
 import {
   HOME_COPY,
@@ -72,7 +75,10 @@ export default function StorefrontHome({
   initialCategories = STORE_CATEGORIES,
   useLiveApi = false,
 }: StorefrontHomeProps) {
-  const { lang, addToCart, wishlistIds, toggleWishlist } = useCart();
+  const lang = useUiStore((s) => s.lang);
+  const addToCart = useAddToCartWithToast();
+  const wishlistIds = useWishlistStore((s) => s.ids);
+  const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const [activeQuery, setActiveQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [liveProducts, setLiveProducts] = useState<StoreProductItem[] | null>(

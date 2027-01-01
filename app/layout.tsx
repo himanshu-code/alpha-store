@@ -5,7 +5,7 @@ import {
   Red_Hat_Display,
   Red_Hat_Mono,
 } from "next/font/google";
-import { CartProvider } from "@/components/samaan/CartProvider";
+import { StoreProviders } from "@/components/samaan/StoreProviders";
 import "./globals.css";
 
 const redHatDisplay = Red_Hat_Display({
@@ -46,7 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${redHatDisplay.variable} ${instrumentSans.variable} ${redHatMono.variable} ${notoSansDevanagari.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-background text-on-background font-sans">
-        <CartProvider>{children}</CartProvider>
+        <StoreProviders>{children}</StoreProviders>
       </body>
     </html>
   );
