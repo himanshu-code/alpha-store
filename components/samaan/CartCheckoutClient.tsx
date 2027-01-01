@@ -12,7 +12,14 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui";
-import { formatInr, useCart } from "@/components/samaan/CartProvider";
+import { formatInr } from "@/lib/format";
+import {
+  selectCartCount,
+  selectCartSubtotal,
+  useCartStore,
+} from "@/lib/store/cart-store";
+import { useUiStore } from "@/lib/store/ui-store";
+import type { SessionUser } from "@/lib/auth/session";
 import { StorefrontHeader } from "@/components/samaan/StorefrontHeader";
 
 type CheckoutStep = "cart" | "checkout" | "confirm";
@@ -153,15 +160,20 @@ const CART_COPY = {
   },
 } as const;
 
-export default function CartCheckoutClient() {
-  const {
-    lang,
-    cartItems,
-    totalCartCount,
-    subtotal,
-    updateQty,
-    removeFromCart,
-  } = useCart();
+export interface CartCheckoutClientProps {
+  initialUser?: SessionUser | null;
+}
+
+export default function CartCheckoutClient({
+  initialUser = null,
+}: CartCheckoutClientProps) {
+  const lang = useUiStore((s) => s.lang);
+  const cartItems = useCartStore((s) => s.items);
+  const totalCartCount = useCartStore(selectCartCount);
+  const subtotal = useCartStore(selectCartSubtotal);
+  const updateQty = useCartStore((s) => s.updateQty);
+  const removeFromCart = useCartStore((s) => s.removeItem);
+  const clearCart = useCartStore((s) => s.clearCart);
   const t = CART_COPY[lang];
 
   const [step, setStep] = useState<CheckoutStep>("cart");
@@ -231,9 +243,7 @@ export default function CartCheckoutClient() {
   const handlePlaceOrder = () => {
     setConfirmedTotal(finalTotal);
     setPlacedOrderId(`#SMN-2026-${Math.floor(1000 + Math.random() * 9000)}`);
-    for (const entry of cartItems) {
-      removeFromCart(entry.product.id);
-    }
+    clearCart();
     setStep("confirm");
   };
 
@@ -252,6 +262,7 @@ export default function CartCheckoutClient() {
               <h1 className="type-headline-lg text-on-surface">{t.pageTitle}</h1>
               <p className="type-body-md text-on-surface-variant">
                 {t.pageSubtitle}
+                {initialUser ? ` · ${initialUser.username}` : ""}
               </p>
             </div>
 

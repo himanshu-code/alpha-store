@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -13,7 +13,9 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui";
-import { formatInr, useCart } from "@/components/samaan/CartProvider";
+import { formatInr } from "@/lib/format";
+import { useUiStore } from "@/lib/store/ui-store";
+import type { SessionUser } from "@/lib/auth/session";
 import { StorefrontHeader } from "@/components/samaan/StorefrontHeader";
 
 interface AuthUser {
@@ -156,14 +158,20 @@ const ACCOUNT_COPY = {
   },
 } as const;
 
-export default function AccountClient() {
+export interface AccountClientProps {
+  initialUser?: SessionUser | null;
+}
+
+export default function AccountClient({
+  initialUser = null,
+}: AccountClientProps) {
   const router = useRouter();
-  const { lang } = useCart();
+  const lang = useUiStore((s) => s.lang);
   const t = ACCOUNT_COPY[lang];
 
   const [selectedOrderId, setSelectedOrderId] = useState(DEMO_ORDERS[0].id);
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loadingUser, setLoadingUser] = useState(true);
+  const [user, setUser] = useState<AuthUser | null>(initialUser);
+  const loadingUser = false;
   const [addresses, setAddresses] = useState([
     {
       id: "home",
@@ -181,22 +189,6 @@ export default function AccountClient() {
   const [newAddrName, setNewAddrName] = useState("");
   const [newAddrLine, setNewAddrLine] = useState("");
   const [newAddrPin, setNewAddrPin] = useState("");
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/auth/me")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { user?: AuthUser } | null) => {
-        if (active && data?.user) setUser(data.user);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoadingUser(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });

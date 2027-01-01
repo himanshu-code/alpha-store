@@ -11,7 +11,10 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui";
-import { formatInr, useCart } from "@/components/samaan/CartProvider";
+import { formatInr } from "@/lib/format";
+import { useAddToCartWithToast } from "@/components/samaan/StoreProviders";
+import { useUiStore } from "@/lib/store/ui-store";
+import { useWishlistStore } from "@/lib/store/wishlist-store";
 import { StorefrontHeader } from "@/components/samaan/StorefrontHeader";
 import type { Product } from "@/lib/api/schemas/catalog";
 import type { StoreProductItem } from "@/lib/i18n/home-copy";
@@ -82,7 +85,10 @@ export default function ProductDetailClient({
   product,
   relatedProducts,
 }: ProductDetailClientProps) {
-  const { lang, addToCart, wishlistIds, toggleWishlist } = useCart();
+  const lang = useUiStore((s) => s.lang);
+  const addToCart = useAddToCartWithToast();
+  const wishlistIds = useWishlistStore((s) => s.ids);
+  const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const t = DETAIL_COPY[lang];
 
   const galleryImages = React.useMemo(() => {
