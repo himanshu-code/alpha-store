@@ -1,134 +1,57 @@
-# Interview Prep E-commerce: Initial Plan
+# Alpha Store Backend & DB Roadmap
 
-> Draft for Himanshu · 30 December 2026
-
-## Goal and assumptions
-
-Build a multilingual, server-rendered store on FreeAPI that refreshes core frontend concepts and can be explained in an interview.
-
-Assumptions to adjust: about 6 weeks part-time, English and Hindi, prices in INR, and deployment on Vercel.
-
----
-
-## What FreeAPI gives us
-
-Checked against the [source code](https://github.com/hiteshchoudhary/apihub) on 30 December 2026. The live API was not called, so verify response shapes in the [API docs](https://freeapi.app/docs) first. Base URL: `https://api.freeapi.app/api/v1`.
-
-| Area | Paths | Notes |
-| --- | --- | --- |
-| Auth | `/users/register`, `/users/login`, `/users/refresh-token` | Returns access and refresh tokens |
-| Products | `/ecommerce/products`, `/{id}`, `/category/{categoryId}` | Public reads, page and limit |
-| Categories | `/ecommerce/categories` | Public reads |
-| Cart | `/ecommerce/cart`, `/item/{productId}`, `/clear` | Login needed; `POST` sets the quantity |
-| Coupons | `/ecommerce/coupons/c/apply`, `/c/remove`, `/customer/available` | Login needed |
-| Addresses | `/ecommerce/addresses` | Login needed |
-| Orders and profile | `/ecommerce/orders/...`, `/ecommerce/profile`, `/profile/my-orders` | Razorpay or PayPal flows |
-
-### Gaps to design around
-
-- **No search, filters or sorting on the product list.** For a small catalogue, fetch all pages on the server, cache them, and filter in your own route handler. Say in interviews that a large catalogue needs this in the database or a search service.
-- **No product translations or slugs.** Translate the interface only, and use URLs such as `/hi/products/{id}-{name}`.
-- **No wishlist or reviews.** Keep a wishlist in the browser and skip reviews.
-- **Payments depend on server keys.** Start with a mock payment step, clearly labelled, and try Razorpay test mode later. A mock step will not create a real order.
-- **Shared demo data can change or be reset.** If that gets in the way, run the API locally.
-- **Rate limits apply per IP, and your server calls share one.** Cache catalogue requests.
+## Completed in Phase 1
+- **Neon PostgreSQL async DB layer** (`backend/app/db/base.py`, `backend/app/db/session.py`).
+- **SQLAlchemy 2.x models** (`backend/app/db/models/category.py`, `backend/app/db/models/product.py`):
+  - `categories`
+  - `products` (price/MRP in paise, bilingual fields, `main_image_url`, JSONB `attributes`)
+  - `product_images` (multi-image gallery per product)
+  - `inventory` (`quantity_available`, `quantity_reserved`, `low_stock_threshold`, non-negative check constraints)
+  - `inventory_logs` (audit trail table ready for mutations)
+- **Idempotent seed script** (`backend/app/db/seed.py`) with 6 categories and 10 products (including running shoes for chat recommendations).
+- **Public catalog read APIs**:
+  - `GET /api/v1/categories`
+  - `GET /api/v1/products` (search, category, price range, `in_stock`, sort, pagination)
+  - `GET /api/v1/products/{slug_or_id}`
+- **Database-backed AI Chat**:
+  - `POST /api/v1/chat` (JWT-protected) queries real in-stock products with image URLs and quantities from Neon Postgres.
 
 ---
 
-## Scope
+## Remaining Plan
 
-- **Must have:** home, listing with search, filters and sort, product page, cart, login, addresses, checkout, order history, English and Hindi, SEO, CSP.
-- **Later:** wishlist, coupons, dark theme, AI shopping assistant.
-- **Skip:** admin panel and real payments.
+### Phase 2 — Alembic Migrations
+1. Add `alembic>=1.14.0,<2.0.0` to `backend/requirements.txt`.
+2. Run `alembic init -t async alembic` inside `backend/`.
+3. Point `alembic/env.py` at `Base.metadata` and `settings.async_database_url`.
+4. Generate the initial baseline migration (`alembic revision --autogenerate -m "create catalog and inventory tables"`) and run `alembic upgrade head`.
+5. Remove `Base.metadata.create_all` from `app/db/seed.py` once Alembic manages schema creation.
 
----
+### Phase 3 — Search & Query Indexes
+- Add a PostgreSQL GIN index for full-text search on `products` (`to_tsvector('english', title_en || ' ' || desc_en)`) or enable `pg_trgm` for fuzzy `ILIKE` matching.
+- Verify query plans for `GET /api/v1/products` with combined category + price + stock filters.
 
-## Architecture
+### Phase 4 — Protected Admin CRUD & Atomic Inventory Updates
+Protect all mutation routes with `Depends(get_current_user)` plus an admin role/claim check:
+- `POST /api/v1/products` — create product, image row(s), and initial inventory row in a single DB transaction.
+- `PATCH /api/v1/products/{id}` — update metadata, pricing, `main_image_url`, `attributes`, or `is_active`.
+- `POST /api/v1/products/{id}/images` & `DELETE /api/v1/products/{id}/images/{image_id}` — manage gallery images.
+- `PATCH /api/v1/products/{id}/inventory` — atomic stock adjustment using conditional SQL updates (`quantity_available + :delta >= 0`) and append an `inventory_logs` entry (`restock`, `order`, `cancel`, `adjustment`).
+- `DELETE /api/v1/products/{id}` — soft delete (`is_active = false`).
 
-The browser talks only to your Next.js app. Your route handlers and server components call FreeAPI. This keeps tokens in your own `httpOnly`, `Secure`, `SameSite=Lax` cookies and keeps `connect-src` tight.
+### Phase 5 — Frontend Catalog Cutover
+1. Update `frontend/lib/api/catalog.ts` and Zod schemas to read directly from `GET /api/v1/products` and `GET /api/v1/categories` instead of DummyJSON/FreeAPI.
+2. Update `ShoppingAssistant.tsx` to render `product.image_url` and live `quantity_available` returned by `POST /api/v1/chat`.
+3. Update `ProductDetailClient.tsx` to render the full `images[]` gallery and `attributes` comparison specs.
 
-| Concern | Choice |
-| --- | --- |
-| Framework | Next.js App Router, TypeScript strict mode |
-| Styling | Tailwind CSS or CSS Modules |
-| Languages | `next-intl`, `/en` and `/hi` routes |
-| Client state | Zustand: guest cart, wishlist, UI state |
-| Server data | Server components and the Next.js cache |
-| Validation | Zod for forms and API responses |
-| Tests | Vitest, React Testing Library, Playwright |
+### Phase 6 — Orders & Cart Persistence (Future)
+- Add `carts`, `cart_items`, `orders`, `order_items`, and `addresses` tables keyed by Neon Auth user ID (`sub` string).
+- Replace hardcoded order tracking in `POST /api/v1/chat` and `AccountClient.tsx` with real Postgres order queries scoped to `current_user.id`.
+- Wire checkout to atomically reserve/decrement `inventory.quantity_available` and write `inventory_logs`.
 
-```text
-app/[locale]/(shop)/        home, products
-app/[locale]/(account)/     login, orders
-app/[locale]/(checkout)/    cart, checkout
-app/api/                    auth, catalog, cart, orders
-features/                   cart, search, checkout
-lib/api/                    typed FreeAPI client
-messages/                   en.json, hi.json
-proxy.ts                    locale routing and CSP
-```
-
----
-
-## Rendering and state
-
-| Page | Rendering | Indexed |
-| --- | --- | --- |
-| Home, product | Cached and revalidated | Yes |
-| Listing and search | Server rendered from URL parameters | Main listing only |
-| Cart, checkout, account | Dynamic | No |
-
-- Filters, sort and page number live in the URL, not in Zustand.
-- Guests keep a cart in Zustand with persistence. On login, merge it into the API cart, then treat the API as the source of truth.
-- Load persisted state after mounting to avoid hydration mismatches.
-
----
-
-## Security and CSP
-
-- Start with `Content-Security-Policy-Report-Only`, fix violations, then enforce.
-- Baseline: `default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`.
-- Nonces force dynamic rendering. Use them on account and checkout pages, and a separate policy for cached catalogue pages.
-- Serve product images through `next/image`, with allowed remote hosts listed.
-- Razorpay would need its own script and frame sources on checkout only.
-- Check the origin on state-changing requests, and validate every input on your server.
-
----
-
-## SEO and languages
-
-- Localised titles and descriptions, canonical URLs and `hreflang` alternates.
-- Sitemap, robots file and Product JSON-LD.
-- Use `Intl` for currency and dates, and check layouts with longer Hindi text.
-
----
-
-## Milestones
-
-| Week | Build | Done when |
-| --- | --- | --- |
-| 1 | Setup, API client, locale routing, CSP in report-only mode | Both locales load and real products render |
-| 2 | Listing, search, filters, product page | Filtered URLs can be shared and reloaded |
-| 3 | Zustand cart, auth, cart merge | Cart survives reload and login |
-| 4 | Addresses, checkout, order history | Full flow handles errors and double clicks |
-| 5 | SEO, accessibility, enforced CSP | Keyboard-only purchase works; no CSP violations |
-| 6 | Tests, performance, deployment, README | Main flow passes in CI and is live |
-
-**Targets on product and listing pages:** LCP under 2.5 s, CLS under 0.1, INP under 200 ms.
-
----
-
-## Working with AI
-
-- Write debounce, the cart store and focus handling yourself, then ask for a review.
-- Let AI draft types, boilerplate, translations and test cases, and check each one.
-- After every week, have it interview you on what you built.
-- Note each decision and its trade-off in a short log.
-
----
-
-## First steps
-
-1. Call the product, category, register and login endpoints and save sample responses.
-2. Check that product images and prices are usable.
-3. Create the Next.js project with locale routing and the typed API client.
+### Phase 7 — Verification & CI
+- Add `pytest` + `pytest-asyncio` tests covering:
+  - JWT validation (valid, expired, wrong issuer, missing token).
+  - `GET /api/v1/products` filters and pagination.
+  - `POST /api/v1/chat` DB lookup and `401` when unauthenticated.
+  - Atomic stock updates never driving `quantity_available` below `0`.

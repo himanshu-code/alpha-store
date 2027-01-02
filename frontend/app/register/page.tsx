@@ -1,33 +1,25 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthLayout } from "@/components/samaan/AuthLayout";
 import { Button } from "@/components/ui";
-import { AUTH_COPY } from "@/lib/i18n/auth-copy";
-import type { StoreLang } from "@/lib/i18n/home-copy";
+import { authClient } from "@/lib/auth/client";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function RegisterPage() {
   const router = useRouter();
-  const [lang, setLang] = useState<StoreLang>("en");
-  const [username, setUsername] = useState("");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [usernameError, setUsernameError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  const t = AUTH_COPY[lang];
-
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
 
   const hasMinLen = password.length >= 8;
   const hasUpper = /[A-Z]/.test(password);
@@ -37,42 +29,40 @@ export default function RegisterPage() {
     e.preventDefault();
     setFormError(null);
 
-    const trimmedUser = username.trim();
+    const trimmedName = name.trim();
     const trimmedEmail = email.trim();
 
-    const uErr = trimmedUser.length < 3 ? t.usernameErr : null;
-    const eErr = !EMAIL_REGEX.test(trimmedEmail) ? t.emailErr : null;
+    const nErr =
+      trimmedName.length < 2 ? "Name must be at least 2 characters." : null;
+    const eErr = !EMAIL_REGEX.test(trimmedEmail)
+      ? "Please enter a valid email address."
+      : null;
 
-    setUsernameError(uErr);
+    setNameError(nErr);
     setEmailError(eErr);
 
-    if (uErr || eErr || !hasMinLen || !hasUpper || !hasNumber) {
+    if (nErr || eErr || !hasMinLen || !hasUpper || !hasNumber) {
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: trimmedUser,
-          email: trimmedEmail,
-          password,
-        }),
+      const { error } = await authClient.signUp.email({
+        name: trimmedName,
+        email: trimmedEmail,
+        password,
       });
 
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-
-      if (!res.ok) {
-        setFormError(data.error ?? "Registration failed. Please try again.");
+      if (error) {
+        setFormError(error.message ?? "Registration failed. Please try again.");
         return;
       }
 
-      setSuccessMsg(t.regSuccess);
+      setSuccessMsg("Account created! Redirecting...");
       setTimeout(() => {
-        router.push("/login");
-      }, 900);
+        router.push("/");
+        router.refresh();
+      }, 700);
     } catch {
       setFormError("Unable to reach server. Please try again.");
     } finally {
@@ -82,72 +72,69 @@ export default function RegisterPage() {
 
   return (
     <AuthLayout
-      lang={lang}
-      onLangChange={setLang}
-      panelHeadline={t.regPanelHeadline}
-      panelSub={t.regPanelSub}
-      perks={[t.regPerk1, t.regPerk2]}
+      panelHeadline="Create your Samaan account."
+      panelSub="Join to get order tracking, saved addresses, and access to our AI shopping assistant."
+      perks={[
+        "One account for web & checkout",
+        "Instant access to Samaan AI Assistant",
+        "Secure session management via Neon Auth",
+      ]}
     >
       <header className="flex flex-col gap-1">
-        <h1 className="type-headline-lg text-on-surface">{t.regHeading}</h1>
-        <p className="type-body-md text-on-surface-variant">{t.regSub}</p>
+        <h1 className="type-headline-lg text-on-surface">Create account</h1>
+        <p className="type-body-md text-on-surface-variant">
+          Enter your details below to get started.
+        </p>
       </header>
 
       {formError && (
         <div
           role="alert"
-          className="p-4 rounded-[12px] border border-error bg-error-container text-on-error-container type-body-sm"
+          className="p-4 rounded-[12px] border border-error bg-error-container text-on-error-container"
         >
-          {formError}
+          <span className="type-body-sm font-semibold">{formError}</span>
         </div>
       )}
 
       {successMsg && (
         <div
           role="status"
-          className="p-4 rounded-[12px] border border-success bg-surface-container-low text-success type-label-lg"
+          className="p-4 rounded-[12px] border border-success bg-success/10 text-success"
         >
-          {successMsg}
+          <span className="type-body-sm font-semibold">{successMsg}</span>
         </div>
       )}
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-        {/* Username */}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="reg-username" className="type-label-lg text-on-surface">
-            {t.usernameLabel}
+          <label htmlFor="reg-name" className="type-label-md text-on-surface">
+            Full name
           </label>
           <input
-            id="reg-username"
-            name="username"
+            id="reg-name"
             type="text"
-            autoComplete="username"
-            value={username}
+            autoComplete="name"
+            value={name}
             onChange={(e) => {
-              setUsername(e.target.value);
-              if (usernameError) setUsernameError(null);
+              setName(e.target.value);
+              if (nameError) setNameError(null);
             }}
-            aria-invalid={Boolean(usernameError)}
-            placeholder={t.usernamePlaceholder}
-            className={`min-h-[48px] px-4 rounded-[12px] bg-surface type-body-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none ${
-              usernameError
-                ? "border-2 border-error"
-                : "border border-outline-variant focus:border-primary"
+            placeholder="Aarav Sharma"
+            className={`min-h-[44px] px-4 rounded-[12px] border bg-surface text-on-surface type-body-md focus:outline-none focus:border-primary ${
+              nameError ? "border-error" : "border-outline-variant"
             }`}
           />
-          {usernameError && (
-            <p className="type-body-sm text-error">{usernameError}</p>
+          {nameError && (
+            <span className="type-body-sm text-error">{nameError}</span>
           )}
         </div>
 
-        {/* Email */}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="reg-email" className="type-label-lg text-on-surface">
-            {t.emailLabel}
+          <label htmlFor="reg-email" className="type-label-md text-on-surface">
+            Email address
           </label>
           <input
             id="reg-email"
-            name="email"
             type="email"
             autoComplete="email"
             value={email}
@@ -155,76 +142,48 @@ export default function RegisterPage() {
               setEmail(e.target.value);
               if (emailError) setEmailError(null);
             }}
-            aria-invalid={Boolean(emailError)}
-            aria-describedby={emailError ? "reg-email-error" : undefined}
-            placeholder={t.emailPlaceholder}
-            className={`min-h-[48px] px-4 rounded-[12px] bg-surface type-body-lg text-on-surface placeholder:text-on-surface-variant focus:outline-none ${
-              emailError
-                ? "border-2 border-error"
-                : "border border-outline-variant focus:border-primary"
+            placeholder="you@example.com"
+            className={`min-h-[44px] px-4 rounded-[12px] border bg-surface text-on-surface type-body-md focus:outline-none focus:border-primary ${
+              emailError ? "border-error" : "border-outline-variant"
             }`}
           />
           {emailError && (
-            <p id="reg-email-error" className="type-body-sm text-error">
-              {emailError}
-            </p>
+            <span className="type-body-sm text-error">{emailError}</span>
           )}
         </div>
 
-        {/* Password with Hints */}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="reg-password" className="type-label-lg text-on-surface">
-            {t.passwordLabel}
+          <label htmlFor="reg-password" className="type-label-md text-on-surface">
+            Password
           </label>
           <div className="relative flex items-center">
             <input
               id="reg-password"
-              name="password"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              aria-describedby="pw-hints"
-              placeholder={t.passwordPlaceholder}
-              className="w-full min-h-[48px] pl-4 pr-12 rounded-[12px] border border-outline-variant bg-surface type-body-lg text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none"
+              placeholder="Create a strong password"
+              className="w-full min-h-[44px] pl-4 pr-16 rounded-[12px] border border-outline-variant bg-surface text-on-surface type-body-md focus:outline-none focus:border-primary"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              className="absolute right-1.5 inline-flex items-center justify-center w-10 h-10 rounded-[8px] text-on-surface-variant hover:bg-surface-container-low hover:text-on-surface cursor-pointer"
+              className="absolute right-3 type-label-sm text-primary cursor-pointer"
             >
-              {showPassword ? (
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                  <line x1="1" y1="1" x2="23" y2="23" />
-                </svg>
-              ) : (
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-              )}
+              {showPassword ? "Hide" : "Show"}
             </button>
           </div>
-
-          <ul id="pw-hints" className="pt-1 flex flex-col gap-1 type-body-sm">
-            {[
-              { ok: hasMinLen, label: t.hintLen },
-              { ok: hasUpper, label: t.hintUpper },
-              { ok: hasNumber, label: t.hintNum },
-            ].map((hint) => (
-              <li
-                key={hint.label}
-                className={`flex items-center gap-1.5 ${
-                  hint.ok ? "text-success" : "text-on-surface-variant"
-                }`}
-              >
-                <span aria-hidden="true">{hint.ok ? "✓" : "○"}</span>
-                <span>{hint.label}</span>
-              </li>
-            ))}
+          <ul className="flex flex-col gap-1 pt-1 type-body-sm">
+            <li className={hasMinLen ? "text-success" : "text-on-surface-variant"}>
+              {hasMinLen ? "✓" : "•"} At least 8 characters
+            </li>
+            <li className={hasUpper ? "text-success" : "text-on-surface-variant"}>
+              {hasUpper ? "✓" : "•"} At least one uppercase letter
+            </li>
+            <li className={hasNumber ? "text-success" : "text-on-surface-variant"}>
+              {hasNumber ? "✓" : "•"} At least one number
+            </li>
           </ul>
         </div>
 
@@ -232,23 +191,16 @@ export default function RegisterPage() {
           type="submit"
           variant="primary"
           disabled={submitting}
-          className="w-full min-h-[48px] rounded-[12px] mt-1"
+          className="w-full min-h-[44px] mt-2"
         >
-          {submitting ? t.creatingBtn : t.createBtn}
+          {submitting ? "Creating account..." : "Create account"}
         </Button>
       </form>
 
-      <Button asChild variant="secondary" className="w-full min-h-[48px] rounded-[12px]">
-        <Link href="/">{t.continueGuest}</Link>
-      </Button>
-
-      <p className="text-center type-body-md text-on-surface-variant">
-        {t.hasAccount}{" "}
-        <Link
-          href="/login"
-          className="type-label-lg text-primary underline underline-offset-4 hover:opacity-85"
-        >
-          {t.loginLink}
+      <p className="text-center type-body-sm text-on-surface-variant">
+        Already have an account?{" "}
+        <Link href="/login" className="text-primary font-semibold hover:underline">
+          Sign in
         </Link>
       </p>
     </AuthLayout>

@@ -2,12 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
-import type { StoreLang } from "@/lib/i18n/home-copy";
-import { AUTH_COPY } from "@/lib/i18n/auth-copy";
 
 export interface AuthLayoutProps {
-  lang: StoreLang;
-  onLangChange: (lang: StoreLang) => void;
   panelHeadline: string;
   panelSub: string;
   perks: string[];
@@ -15,15 +11,11 @@ export interface AuthLayoutProps {
 }
 
 export function AuthLayout({
-  lang,
-  onLangChange,
   panelHeadline,
   panelSub,
   perks,
   children,
 }: AuthLayoutProps) {
-  const t = AUTH_COPY[lang];
-
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-background text-on-surface">
       {/* Left Brand Panel (Desktop Split) */}
@@ -37,8 +29,8 @@ export function AuthLayout({
             </svg>
           </div>
           <div className="flex flex-col">
-            <span className="type-headline-md leading-none">{t.brandName}</span>
-            <span className="type-body-sm opacity-90">{t.brandTag}</span>
+            <span className="type-headline-md leading-none">Samaan</span>
+            <span className="type-body-sm opacity-90">Everyday Goods</span>
           </div>
         </Link>
 
@@ -65,7 +57,7 @@ export function AuthLayout({
 
       {/* Right Form Panel */}
       <main className="lg:col-span-7 flex flex-col justify-between p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-4">
           <Link
             href="/"
             className="lg:hidden flex items-center gap-2 rounded-[8px]"
@@ -77,35 +69,8 @@ export function AuthLayout({
                 <path d="M9 20v-6h6v6" />
               </svg>
             </div>
-            <span className="type-title-lg text-on-surface">{t.brandName}</span>
+            <span className="type-title-lg text-on-surface">Samaan</span>
           </Link>
-
-          <div className="ml-auto inline-flex items-center p-1 rounded-[12px] border border-outline-variant bg-surface-container-low" role="group" aria-label="Language switcher">
-            <button
-              type="button"
-              onClick={() => onLangChange("en")}
-              aria-pressed={lang === "en"}
-              className={`min-h-[32px] px-2.5 rounded-[8px] type-label-md samaan-transition-state cursor-pointer ${
-                lang === "en"
-                  ? "bg-primary text-on-primary"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              EN
-            </button>
-            <button
-              type="button"
-              onClick={() => onLangChange("hi")}
-              aria-pressed={lang === "hi"}
-              className={`min-h-[32px] px-2.5 rounded-[8px] type-label-md samaan-transition-state cursor-pointer ${
-                lang === "hi"
-                  ? "bg-primary text-on-primary"
-                  : "text-on-surface-variant hover:text-on-surface"
-              }`}
-            >
-              हिं
-            </button>
-          </div>
         </div>
 
         <div className="w-full max-w-md mx-auto my-8 p-8 rounded-[24px] border border-outline-variant bg-surface-container-lowest flex flex-col gap-6">
@@ -113,7 +78,7 @@ export function AuthLayout({
         </div>
 
         <p className="text-center type-body-sm text-on-surface-variant">
-          {t.footerNote}
+          Secure authentication powered by Neon Auth.
         </p>
       </main>
     </div>

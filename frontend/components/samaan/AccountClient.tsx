@@ -15,16 +15,9 @@ import {
 } from "@/components/ui";
 import { formatInr } from "@/lib/format";
 import { useUiStore } from "@/lib/store/ui-store";
+import { authClient } from "@/lib/auth/client";
 import type { SessionUser } from "@/lib/auth/session";
 import { StorefrontHeader } from "@/components/samaan/StorefrontHeader";
-
-interface AuthUser {
-  id: number;
-  username: string;
-  email: string;
-  firstName?: string;
-  lastName?: string;
-}
 
 interface DemoOrder {
   id: string;
@@ -170,7 +163,7 @@ export default function AccountClient({
   const t = ACCOUNT_COPY[lang];
 
   const [selectedOrderId, setSelectedOrderId] = useState(DEMO_ORDERS[0].id);
-  const [user, setUser] = useState<AuthUser | null>(initialUser);
+  const [user, setUser] = useState<SessionUser | null>(initialUser);
   const loadingUser = false;
   const [addresses, setAddresses] = useState([
     {
@@ -191,7 +184,7 @@ export default function AccountClient({
   const [newAddrPin, setNewAddrPin] = useState("");
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    await authClient.signOut();
     setUser(null);
     router.refresh();
   };
@@ -369,9 +362,7 @@ export default function AccountClient({
                       {t.signedInAs}
                     </p>
                     <p className="type-title-lg text-on-surface">
-                      {user.firstName
-                        ? `${user.firstName} ${user.lastName ?? ""}`
-                        : user.username}
+                      {user.name || user.email}
                     </p>
                     <p className="type-body-md text-on-surface-variant">
                       {user.email}
