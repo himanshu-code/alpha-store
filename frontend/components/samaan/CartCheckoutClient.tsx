@@ -262,7 +262,7 @@ export default function CartCheckoutClient({
               <h1 className="type-headline-lg text-on-surface">{t.pageTitle}</h1>
               <p className="type-body-md text-on-surface-variant">
                 {t.pageSubtitle}
-                {initialUser ? ` · ${initialUser.username}` : ""}
+                {initialUser ? ` · ${initialUser.name || initialUser.email}` : ""}
               </p>
             </div>
 

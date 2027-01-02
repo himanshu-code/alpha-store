@@ -1,46 +1,25 @@
-import { cookies } from "next/headers";
-import { fetchFromDummyJson } from "@/lib/api/freeapi-client";
+import { auth } from "@/lib/auth/server";
 
 export interface SessionUser {
-  id: number;
-  username: string;
+  id: string;
   email: string;
-  firstName?: string;
-  lastName?: string;
-  image?: string;
+  name?: string | null;
+  image?: string | null;
 }
 
 export async function getServerSessionUser(): Promise<SessionUser | null> {
-  const cookieStore = await cookies();
-  const accessToken = cookieStore.get("samaan_access_token")?.value;
-
-  if (!accessToken) {
-    return null;
-  }
-
-  if (accessToken.startsWith("demo:")) {
-    const demoCookie = cookieStore.get("samaan_demo_user")?.value;
-    if (!demoCookie) return null;
-    try {
-      const parsed = JSON.parse(demoCookie) as SessionUser;
-      return {
-        id: parsed.id,
-        username: parsed.username,
-        email: parsed.email,
-      };
-    } catch {
+  try {
+    const { data } = await auth.getSession();
+    const user = data?.user;
+    if (!user?.id || !user?.email) {
       return null;
     }
-  }
-
-  try {
-    const user = await fetchFromDummyJson<SessionUser>("/auth/me", {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    });
-    return user;
+    return {
+      id: user.id,
+      email: user.email,
+      name: user.name ?? null,
+      image: user.image ?? null,
+    };
   } catch {
     return null;
   }

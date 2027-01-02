@@ -1,5 +1,4 @@
 import { cacheLife, cacheTag } from "next/cache";
-import { fetchFromDummyJson } from "./freeapi-client";
 import type { CatalogQuery, Category, Product } from "./schemas/catalog";
 
 export const CATALOG_TAGS = {
@@ -8,46 +7,96 @@ export const CATALOG_TAGS = {
   product: (id: string) => `catalog-product-${id}`,
 } as const;
 
-interface DummyJsonProduct {
-  id: number;
-  title: string;
-  description: string;
-  category: string;
-  price: number;
-  stock: number;
-  thumbnail: string;
-  images?: string[];
-  meta?: {
-    createdAt?: string;
-    updatedAt?: string;
-  };
-}
+const BACKEND_BASE_URL = (
+  process.env.BACKEND_URL ??
+  process.env.NEXT_PUBLIC_BACKEND_URL ??
+  "http://localhost:8000"
+).replace(/\/+$/, "");
 
-interface DummyJsonProductsResponse {
-  products: DummyJsonProduct[];
-  total: number;
-  skip: number;
-  limit: number;
-}
-
-interface DummyJsonCategory {
-  slug: string;
-  name: string;
+interface BackendProductImage {
+  id: string;
   url: string;
+  alt_text?: string | null;
+  is_primary: boolean;
+  sort_order: number;
 }
 
-function mapDummyProduct(p: DummyJsonProduct): Product {
+interface BackendProduct {
+  id: string;
+  sku: string;
+  slug: string;
+  category_slug: string;
+  category_name_en: string;
+  category_name_hi: string;
+  title_en: string;
+  title_hi: string;
+  desc_en: string;
+  desc_hi: string;
+  price: number;
+  price_paise: number;
+  mrp: number | null;
+  mrp_paise: number | null;
+  badge_en: string | null;
+  badge_hi: string | null;
+  main_image_url: string | null;
+  images: BackendProductImage[];
+  quantity_available: number;
+  in_stock: boolean;
+  attributes: Record<string, unknown>;
+}
+
+interface BackendPaginatedProducts {
+  products: BackendProduct[];
+  total_products: number;
+  page: number;
+  limit: number;
+  total_pages: number;
+}
+
+interface BackendCategory {
+  id: string;
+  slug: string;
+  name_en: string;
+  name_hi: string;
+  icon: string | null;
+  product_count: number;
+}
+
+async function fetchFromBackend<T>(path: string): Promise<T | null> {
+  const url = `${BACKEND_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  if (!response.ok) {
+    throw new Error(`Backend request failed (${response.status}): ${path}`);
+  }
+
+  return (await response.json()) as T;
+}
+
+function mapBackendProduct(p: BackendProduct): Product {
+  const imageUrls =
+    p.images.length > 0
+      ? p.images.map((img) => ({ _id: img.id, url: img.url }))
+      : p.main_image_url
+        ? [{ url: p.main_image_url }]
+        : [];
+
   return {
-    _id: String(p.id),
-    name: p.title,
-    description: p.description,
-    price: Math.round(p.price * 85),
-    stock: p.stock,
-    category: p.category,
-    mainImage: { url: p.thumbnail },
-    subImages: (p.images ?? []).map((url) => ({ url })),
-    createdAt: p.meta?.createdAt,
-    updatedAt: p.meta?.updatedAt,
+    _id: p.slug,
+    name: p.title_en,
+    description: p.desc_en,
+    price: p.price,
+    stock: p.quantity_available,
+    category: p.category_slug,
+    mainImage: { url: p.main_image_url ?? imageUrls[0]?.url ?? "" },
+    subImages: imageUrls,
   };
 }
 
@@ -56,11 +105,11 @@ export async function getAllProducts(): Promise<Product[]> {
   cacheLife("minutes");
   cacheTag(CATALOG_TAGS.products);
 
-  const res = await fetchFromDummyJson<DummyJsonProductsResponse>(
-    "/products?limit=0",
+  const res = await fetchFromBackend<BackendPaginatedProducts>(
+    "/api/v1/products?limit=48",
   );
 
-  return (res?.products ?? []).map(mapDummyProduct);
+  return (res?.products ?? []).map(mapBackendProduct);
 }
 
 export async function getProductById(productId: string): Promise<Product | null> {
@@ -68,10 +117,10 @@ export async function getProductById(productId: string): Promise<Product | null>
   cacheLife("minutes");
   cacheTag(CATALOG_TAGS.products, CATALOG_TAGS.product(productId));
 
-  const res = await fetchFromDummyJson<DummyJsonProduct>(
-    `/products/${encodeURIComponent(productId)}`,
+  const res = await fetchFromBackend<BackendProduct>(
+    `/api/v1/products/${encodeURIComponent(productId)}`,
   );
-  return res ? mapDummyProduct(res) : null;
+  return res ? mapBackendProduct(res) : null;
 }
 
 export async function getAllCategories(): Promise<Category[]> {
@@ -79,9 +128,7 @@ export async function getAllCategories(): Promise<Category[]> {
   cacheLife("hours");
   cacheTag(CATALOG_TAGS.categories);
 
-  const res = await fetchFromDummyJson<DummyJsonCategory[]>(
-    "/products/categories",
-  );
+  const res = await fetchFromBackend<BackendCategory[]>("/api/v1/categories");
 
   if (!Array.isArray(res)) {
     return [];
@@ -89,7 +136,7 @@ export async function getAllCategories(): Promise<Category[]> {
 
   return res.map((cat) => ({
     _id: cat.slug,
-    name: cat.name,
+    name: cat.name_en,
   }));
 }
 
